@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>オフラインOCR</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#f7f5f0;--fg:#1d2630;--sub:#5d6874;--line:#cfc9bd;--ac:#1d3b53;--sf:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#161b20;--fg:#e8e6e1;--sub:#9aa4ae;--line:#33404a;--ac:#8fb8d8;--sf:#1e252c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 "Hiragino Mincho ProN","Yu Mincho",serif;padding:24px 16px}
+main{max-width:760px;margin:0 auto}
+h1{font-size:1.5rem;margin:0 0 4px}
+p.s{color:var(--sub);margin:0 0 20px;font-size:.9rem}
+#drop{border:2px dashed var(--line);background:var(--sf);padding:36px 16px;text-align:center;cursor:pointer;border-radius:4px}
+#drop.on{border-color:var(--ac)}
+#drop:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;align-items:center}
+button,select{font:inherit;padding:8px 14px;border:1px solid var(--ac);background:var(--sf);color:var(--ac);border-radius:4px;cursor:pointer}
+button.p{background:var(--ac);color:var(--bg)}
+button:disabled{opacity:.4;cursor:default}
+progress{width:100%;height:10px}
+#st{color:var(--sub);font-size:.9rem;min-height:1.6em}
+textarea{width:100%;min-height:280px;padding:12px;font:inherit;background:var(--sf);color:var(--fg);border:1px solid var(--line);border-radius:4px}
+#pv{max-width:100%;max-height:220px;display:none;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>オフラインOCR</h1>
+<p class="s">画像・PDFを文字に変換します。処理は端末内だけで行い、外部には送信しません。</p>
+<div id="drop" tabindex="0" role="button" aria-label="ファイルを選択">ここに画像かPDFをドロップ、またはクリックして選択</div>
+<input id="file" type="file" accept="image/*,application/pdf" hidden>
+<img id="pv" alt="プレビュー">
+<div class="row">
+<select id="lang" aria-label="言語"><option value="jpn+eng">日本語＋英語</option><option value="jpn">日本語</option><option value="eng">英語</option></select>
+<button id="go" class="p" disabled>文字起こしを開始</button>
+</div>
+<progress id="bar" value="0" max="1" hidden></progress>
+<div id="st" role="status"></div>
+<textarea id="out" aria-label="認識結果" placeholder="ここに結果が表示されます"></textarea>
+<div class="row"><button id="copy">コピー</button><button id="save">.txtで保存</button></div>
+</main>
+<script src="lib/tesseract.min.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const abs=p=>new URL(p,location.href).href;
+let file=null;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+pdfjsLib.GlobalWorkerOptions.workerSrc=abs('lib/pdf.worker.min.js');
+function pick(f){if(!f)return;file=f;$('go').disabled=false;$('st').textContent=f.name+' を選択しました';
+ const pv=$('pv');if(f.type.startsWith('image/')){pv.src=URL.createObjectURL(f);pv.style.display='block'}else pv.style.display='none'}
+$('drop').onclick=()=>$('file').click();
+$('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}};
+$('file').onchange=e=>pick(e.target.files[0]);
+['dragover','dragenter'].forEach(t=>$('drop').addEventListener(t,e=>{e.preventDefault();$('drop').classList.add('on')}));
+['dragleave','drop'].forEach(t=>$('drop').addEventListener(t,e=>{e.preventDefault();$('drop').classList.remove('on')}));
+$('drop').addEventListener('drop',e=>pick(e.dataTransfer.files[0]));
+async function pdfToCanvases(f){
+ const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;const list=[];
+ for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i);const vp=pg.getViewport({scale:2.5});
+  const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+  await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;list.push(c)}
+ return list}
+$('go').onclick=async()=>{
+ if(!file)return;
+ $('go').disabled=true;$('bar').hidden=false;$('out').value='';
+ let worker;
+ try{
+  let sources=[file];
+  if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){$('st').textContent='PDFを画像に変換中…';sources=await pdfToCanvases(file)}
+  const total=sources.length;let page=0;
+  worker=await Tesseract.createWorker($('lang').value.split('+'),1,{
+   workerPath:abs('lib/worker.min.js'),corePath:abs('lib/'),langPath:abs('lang'),gzip:false,
+   logger:m=>{if(m.status==='recognizing text'){$('bar').value=(page+m.progress)/total;$('st').textContent='認識中… '+(page+1)+'/'+total+'ページ'}}});
+  const texts=[];
+  for(page=0;page<total;page++){const r=await worker.recognize(sources[page]);texts.push(r.data.text.trim())}
+  $('out').value=texts.join('\n\n');$('bar').value=1;$('st').textContent='完了しました';
+ }catch(err){
+  $('st').textContent='失敗しました: '+(err&&err.message?err.message:err)+'（lib/ と lang/ にファイルがあるか確認してください）';
+ }finally{if(worker)await worker.terminate();$('go').disabled=false}
+};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('out').value);$('st').textContent='コピーしました'}catch(e){$('out').select();document.execCommand('copy')}};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('out').value],{type:'text/plain'}));a.download=(file?file.name.replace(/\.[^.]+$/,''):'ocr')+'.txt';a.click()};
+</script>
+</body>
+</html>

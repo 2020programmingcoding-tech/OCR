@@ -1,0 +1,24 @@
+name: setup-libs
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p lib lang
+          npm install --no-save tesseract.js@5.1.1 pdfjs-dist@3.11.174
+          cp node_modules/tesseract.js/dist/tesseract.min.js node_modules/tesseract.js/dist/worker.min.js lib/
+          cp node_modules/tesseract.js-core/tesseract-core* lib/
+          cp node_modules/pdfjs-dist/build/pdf.min.js node_modules/pdfjs-dist/build/pdf.worker.min.js lib/
+          curl -fL -o lang/jpn.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/jpn.traineddata
+          curl -fL -o lang/eng.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata
+          ls -la lib lang
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add lib lang
+          git commit -m "Add OCR libs and language data" || echo "no changes"
+          git push
