@@ -1,4 +1,4 @@
-const V='ocr-v1';
+const V='ocr-v2';
 const FILES=['./','index.html','manifest.json','lib/tesseract.min.js','lib/worker.min.js','lib/pdf.min.js','lib/pdf.worker.min.js','lang/jpn.traineddata','lang/eng.traineddata',
 'lib/tesseract-core.wasm.js','lib/tesseract-core-simd.wasm.js','lib/tesseract-core-lstm.wasm.js','lib/tesseract-core-simd-lstm.wasm.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(FILES.map(f=>c.add(f).catch(()=>{})))).then(()=>self.skipWaiting()))});

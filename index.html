@@ -12,18 +12,27 @@
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 "Hiragino Mincho ProN","Yu Mincho",serif;padding:24px 16px}
 main{max-width:760px;margin:0 auto}
 h1{font-size:1.5rem;margin:0 0 4px}
-p.s{color:var(--sub);margin:0 0 20px;font-size:.9rem}
-#drop{border:2px dashed var(--line);background:var(--sf);padding:36px 16px;text-align:center;cursor:pointer;border-radius:4px}
+.s{color:var(--sub);margin:0 0 16px;font-size:.9rem}
+#drop{border:2px dashed var(--line);background:var(--sf);padding:32px 16px;text-align:center;cursor:pointer;border-radius:4px}
 #drop.on{border-color:var(--ac)}
-#drop:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+#drop:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;align-items:center}
 button,select{font:inherit;padding:8px 14px;border:1px solid var(--ac);background:var(--sf);color:var(--ac);border-radius:4px;cursor:pointer}
 button.p{background:var(--ac);color:var(--bg)}
 button:disabled{opacity:.4;cursor:default}
 progress{width:100%;height:10px}
 #st{color:var(--sub);font-size:.9rem;min-height:1.6em}
-textarea{width:100%;min-height:280px;padding:12px;font:inherit;background:var(--sf);color:var(--fg);border:1px solid var(--line);border-radius:4px}
-#pv{max-width:100%;max-height:220px;display:none;margin-top:12px}
+textarea{width:100%;min-height:260px;padding:12px;font:inherit;background:var(--sf);color:var(--fg);border:1px solid var(--line);border-radius:4px}
+#ex{min-height:110px;font-size:.9rem;color:var(--sub)}
+#pv{max-width:100%;max-height:200px;display:none;margin-top:12px}
+details{border:1px solid var(--line);background:var(--sf);border-radius:4px;padding:8px 14px;margin:14px 0}
+summary{cursor:pointer}
+.r,.f{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:.92rem;flex-wrap:wrap}
+.f label{flex:1 1 230px}
+.f input[type=range]{flex:1 1 140px}
+output{min-width:3.5em;color:var(--sub)}
+h2{font-size:1rem;margin:18px 0 4px}
+.h{color:var(--sub);font-size:.82rem;margin:0}
 </style>
 </head>
 <body>
@@ -33,21 +42,36 @@ textarea{width:100%;min-height:280px;padding:12px;font:inherit;background:var(--
 <div id="drop" tabindex="0" role="button" aria-label="ファイルを選択">ここに画像かPDFをドロップ、またはクリックして選択</div>
 <input id="file" type="file" accept="image/*,application/pdf" hidden>
 <img id="pv" alt="プレビュー">
-<div class="row">
-<select id="lang" aria-label="言語"><option value="jpn+eng">日本語＋英語</option><option value="jpn">日本語</option><option value="eng">英語</option></select>
-<button id="go" class="p" disabled>文字起こしを開始</button>
-</div>
+
+<details open>
+<summary>詳細設定（OCR後の整理）</summary>
+<p class="h">OCRは1回だけ行い、下の設定を変えると結果がすぐ更新されます。除いた行は「除外した行」に残るので、必要なら戻せます。</p>
+<label class="r">読み取りの方式（変更後は再実行）
+<select id="psm" aria-label="読み取り方式"><option value="3">自動（図や段組みを分ける）</option><option value="6">単一ブロック</option><option value="11">疎なテキスト（図表中心）</option></select></label>
+<label class="r"><input type="checkbox" class="ctl" id="fNum" checked> 行番号を除く（右余白の数字だけの行）</label>
+<label class="r"><input type="checkbox" class="ctl" id="fSp" checked> 日本語の文字間の空白を詰める</label>
+<div class="f"><label><input type="checkbox" class="ctl" id="fLeft" checked> 左端が本文と揃わない行を除く（段組みの文書はオフ）</label><input type="range" class="ctl" id="tol" min="1" max="10" step="0.5" value="3" aria-label="左端の許容"><output id="tolv"></output></div>
+<div class="f"><label><input type="checkbox" class="ctl" id="fCol"> 色付きの領域（図・地図）の中の文字を除く</label><input type="range" class="ctl" id="sat" min="0.1" max="0.9" step="0.05" value="0.35" aria-label="色の濃さ"><output id="satv"></output></div>
+<div class="f"><label>　↳ 色付きとみなす最小の広さ（ページ比）</label><input type="range" class="ctl" id="area" min="0.5" max="10" step="0.5" value="1.5" aria-label="最小面積"><output id="areav"></output></div>
+<div class="f"><label>信頼度が低い行を除く（0で無効）</label><input type="range" class="ctl" id="conf" min="0" max="90" step="5" value="0" aria-label="信頼度の下限"><output id="confv"></output></div>
+</details>
+
+<div class="row"><button id="go" class="p" disabled>文字起こしを開始</button></div>
 <progress id="bar" value="0" max="1" hidden></progress>
 <div id="st" role="status"></div>
-<textarea id="out" aria-label="認識結果" placeholder="ここに結果が表示されます"></textarea>
+
+<h2>本文</h2>
+<textarea id="out" aria-label="認識結果（本文）" placeholder="ここに結果が表示されます"></textarea>
 <div class="row"><button id="copy">コピー</button><button id="save">.txtで保存</button></div>
+<h2>除外した行（<span id="exn">0</span>行）</h2>
+<textarea id="ex" aria-label="除外した行" readonly></textarea>
 </main>
 <script src="lib/tesseract.min.js"></script>
 <script src="lib/pdf.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const abs=p=>new URL(p,location.href).href;
-let file=null;
+let file=null,pages=[];
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 pdfjsLib.GlobalWorkerOptions.workerSrc=abs('lib/pdf.worker.min.js');
 function pick(f){if(!f)return;file=f;$('go').disabled=false;$('st').textContent=f.name+' を選択しました';
@@ -58,26 +82,94 @@ $('file').onchange=e=>pick(e.target.files[0]);
 ['dragover','dragenter'].forEach(t=>$('drop').addEventListener(t,e=>{e.preventDefault();$('drop').classList.add('on')}));
 ['dragleave','drop'].forEach(t=>$('drop').addEventListener(t,e=>{e.preventDefault();$('drop').classList.remove('on')}));
 $('drop').addEventListener('drop',e=>pick(e.dataTransfer.files[0]));
+
 async function pdfToCanvases(f){
- const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;const list=[];
- for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i);const vp=pg.getViewport({scale:2.5});
+ const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,list=[];
+ for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:2.5});
   const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
   await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;list.push(c)}
  return list}
+async function toCanvas(f){const b=await createImageBitmap(f),c=document.createElement('canvas');
+ c.width=b.width;c.height=b.height;c.getContext('2d').drawImage(b,0,0);return c}
+
+/* 彩度マップ（縮小して保存。色の判定は後から何度でも変えられる） */
+function satMap(c){const w=200,h=Math.max(1,Math.round(w*c.height/c.width)),t=document.createElement('canvas');
+ t.width=w;t.height=h;const x=t.getContext('2d');x.drawImage(c,0,0,w,h);
+ const d=x.getImageData(0,0,w,h).data,s=new Uint8Array(w*h);
+ for(let i=0;i<w*h;i++){const mx=Math.max(d[4*i],d[4*i+1],d[4*i+2]),mn=Math.min(d[4*i],d[4*i+1],d[4*i+2]);s[i]=mx<60?0:Math.round(255*(mx-mn)/mx)}
+ return{w,h,s}}
+/* 色付き領域の検出。ページの35%超を占める色（全面の色かぶり）は無視する */
+function regions(m,thr,minA){
+ const{w,h,s}=m,seen=new Uint8Array(w*h);let box=[];
+ for(let i=0;i<w*h;i++){
+  if(seen[i]||s[i]<thr)continue;
+  let n=0,x0=w,y0=h,x1=0,y1=0;const st=[i];seen[i]=1;
+  while(st.length){const p=st.pop(),px=p%w,py=(p/w)|0;n++;
+   if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
+   for(const q of[p-1,p+1,p-w,p+w]){
+    if(q<0||q>=w*h||seen[q]||s[q]<thr)continue;
+    if((q===p-1&&px===0)||(q===p+1&&px===w-1))continue;
+    seen[q]=1;st.push(q)}}
+  if(n>=minA*w*h&&n<=0.35*w*h)box.push([x0,y0,x1,y1])}
+ const g=Math.round(w*0.03);let ch=true;
+ while(ch){ch=false;
+  for(let a=0;a<box.length&&!ch;a++)for(let b=a+1;b<box.length&&!ch;b++){
+   const A=box[a],B=box[b];
+   if(A[0]-g<=B[2]&&B[0]-g<=A[2]&&A[1]-g<=B[3]&&B[1]-g<=A[3]){
+    box[a]=[Math.min(A[0],B[0]),Math.min(A[1],B[1]),Math.max(A[2],B[2]),Math.max(A[3],B[3])];box.splice(b,1);ch=true}}}
+ return box.map(b=>[b[0]-g/2,b[1]-g/2,b[2]+g/2,b[3]+g/2])}
+
+const med=a=>{if(!a.length)return 0;const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1]};
+const p90=a=>{if(!a.length)return 0;const s=a.slice().sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(s.length*0.9))]};
+const CJK='[\\u3000-\\u9fff\\uff00-\\uffef]';
+const spRe=new RegExp('('+CJK+') +(?='+CJK+')','g');
+
+function render(){
+ const o={num:$('fNum').checked,sp:$('fSp').checked,left:$('fLeft').checked,tol:+$('tol').value,
+  col:$('fCol').checked,sat:+$('sat').value,area:+$('area').value,conf:+$('conf').value};
+ $('tolv').textContent='×'+o.tol;$('satv').textContent=o.sat;$('areav').textContent=o.area+'%';$('confv').textContent=o.conf||'無効';
+ if(!pages.length)return;
+ const keep=[],drop=[],fx=t=>o.sp?t.replace(spRe,'$1'):t;
+ pages.forEach((pg,pi)=>{
+  if(pages.length>1){keep.push('【'+(pi+1)+'ページ】');drop.push('【'+(pi+1)+'ページ】')}
+  const L=pg.lines,body=L.filter(l=>l.t.replace(/\s/g,'').length>=12),ok=body.length>=3;
+  const h=med(L.map(l=>l.y1-l.y0)),left=med(body.map(l=>l.x0)),right=p90(body.map(l=>l.x1));
+  const R=o.col?regions(pg.m,o.sat*255,o.area/100).map(b=>b.map(v=>v*pg.W/pg.m.w)):[];
+  L.forEach(l=>{
+   const cx=(l.x0+l.x1)/2,cy=(l.y0+l.y1)/2;let why='';
+   if(o.num&&ok&&/^[0-9０-９]{1,3}$/.test(l.t.replace(/\s/g,''))&&l.x0>right)why='行番号';
+   else if(R.some(b=>cx>=b[0]&&cx<=b[2]&&cy>=b[1]&&cy<=b[3]))why='色付き領域';
+   else if(o.conf&&l.c<o.conf)why='信頼度'+Math.round(l.c);
+   else if(o.left&&ok&&Math.abs(l.x0-left)>o.tol*h)why='左端';
+   if(why)drop.push('['+why+'] '+fx(l.t));else keep.push(fx(l.t))});
+ });
+ $('out').value=keep.join('\n');
+ $('ex').value=drop.join('\n');
+ $('exn').textContent=drop.filter(x=>x[0]==='[').length;
+}
+document.querySelectorAll('.ctl').forEach(el=>el.addEventListener('input',render));
+render();
+
 $('go').onclick=async()=>{
  if(!file)return;
- $('go').disabled=true;$('bar').hidden=false;$('out').value='';
+ $('go').disabled=true;$('bar').hidden=false;$('bar').value=0;$('out').value='';$('ex').value='';pages=[];
  let worker;
  try{
-  let sources=[file];
-  if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){$('st').textContent='PDFを画像に変換中…';sources=await pdfToCanvases(file)}
-  const total=sources.length;let page=0;
-  worker=await Tesseract.createWorker($('lang').value.split('+'),1,{
+  let cs;
+  if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){$('st').textContent='PDFを画像に変換中…';cs=await pdfToCanvases(file)}
+  else cs=[await toCanvas(file)];
+  const total=cs.length;let page=0;
+  worker=await Tesseract.createWorker(['jpn','eng'],1,{
    workerPath:abs('lib/worker.min.js'),corePath:abs('lib/'),langPath:abs('lang'),gzip:false,
    logger:m=>{if(m.status==='recognizing text'){$('bar').value=(page+m.progress)/total;$('st').textContent='認識中… '+(page+1)+'/'+total+'ページ'}}});
-  const texts=[];
-  for(page=0;page<total;page++){const r=await worker.recognize(sources[page]);texts.push(r.data.text.trim())}
-  $('out').value=texts.join('\n\n');$('bar').value=1;$('st').textContent='完了しました';
+  await worker.setParameters({tessedit_pageseg_mode:$('psm').value});
+  for(page=0;page<total;page++){
+   const r=await worker.recognize(cs[page]);
+   const raw=r.data.lines||(r.data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines));
+   pages.push({W:cs[page].width,H:cs[page].height,m:satMap(cs[page]),
+    lines:raw.map(l=>({t:l.text.replace(/\n/g,''),x0:l.bbox.x0,y0:l.bbox.y0,x1:l.bbox.x1,y1:l.bbox.y1,c:l.confidence})).filter(l=>l.t.trim())});
+   cs[page]=null}
+  $('bar').value=1;$('st').textContent='完了しました。設定を変えると結果がすぐ更新されます';render();
  }catch(err){
   $('st').textContent='失敗しました: '+(err&&err.message?err.message:err)+'（lib/ と lang/ にファイルがあるか確認してください）';
  }finally{if(worker)await worker.terminate();$('go').disabled=false}
